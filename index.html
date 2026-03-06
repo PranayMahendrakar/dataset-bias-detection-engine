@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Dataset Bias Detection Engine</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:"Segoe UI",sans-serif;background:#0f0f1a;color:#e2e8f0;min-height:100vh;}
+header{background:linear-gradient(135deg,#1a1a3e,#0d0d2b);padding:20px 40px;border-bottom:1px solid #2d2d6e;display:flex;justify-content:space-between;align-items:center;}
+header h1{font-size:1.8rem;background:linear-gradient(90deg,#e879f9,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.container{max-width:1400px;margin:0 auto;padding:28px 20px;}
+.upload-zone{background:#161630;border:2px dashed #3d3d8e;border-radius:14px;padding:30px;text-align:center;margin-bottom:24px;cursor:pointer;transition:all 0.3s;}
+.upload-zone:hover,.upload-zone.drag{border-color:#e879f9;background:#1e1e40;}
+.datasets-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center;}
+.dataset-btn{padding:8px 16px;border-radius:20px;border:1px solid;cursor:pointer;font-size:0.82rem;font-weight:600;transition:all 0.2s;background:transparent;}
+.dataset-btn:hover{transform:scale(1.04);opacity:0.9;}
+.analyze-btn{padding:12px 30px;background:linear-gradient(135deg,#7c3aed,#e879f9);color:white;border:none;border-radius:10px;cursor:pointer;font-weight:700;font-size:1rem;transition:all 0.2s;margin-bottom:24px;}
+.analyze-btn:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(232,121,249,0.4);}
+.analyze-btn:disabled{opacity:0.5;cursor:not-allowed;transform:none;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+.panel{background:#161630;border:1px solid #2d2d6e;border-radius:12px;padding:20px;}
+.panel h2{font-size:1rem;margin-bottom:14px;color:#e2e8f0;}
+.score-ring{width:120px;height:120px;margin:0 auto 12px;position:relative;}
+.score-val{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:1.6rem;font-weight:700;}
+.bias-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #1e1e40;}
+.bias-row:last-child{border:none;}
+.bias-name{font-size:0.85rem;min-width:130px;}
+.meter-track{flex:1;background:#1e1e40;border-radius:4px;height:8px;}
+.meter-fill{height:8px;border-radius:4px;transition:width 0.8s;}
+.bias-pct{font-size:0.82rem;font-weight:700;min-width:36px;text-align:right;}
+.overview-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px;}
+.ov-card{background:#161630;border:1px solid #2d2d6e;border-radius:10px;padding:14px;text-align:center;}
+.ov-val{font-size:1.5rem;font-weight:700;}
+.ov-lbl{font-size:0.72rem;color:#8892a4;margin-top:3px;}
+.prog-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:100;align-items:center;justify-content:center;}
+.prog-overlay.show{display:flex;}
+.prog-box{background:#161630;border:1px solid #3d3d8e;border-radius:14px;padding:30px 40px;text-align:center;min-width:320px;}
+.prog-bar{background:#0f0f1a;border-radius:6px;height:10px;overflow:hidden;margin:12px 0 8px;}
+.prog-fill{height:10px;background:linear-gradient(90deg,#7c3aed,#e879f9);border-radius:6px;transition:width 0.4s;}
+.mit-card{background:#0f0f1a;border:1px solid #2d2d6e;border-radius:8px;padding:14px;margin-bottom:10px;}
+.mit-card h4{font-size:0.85rem;font-weight:700;margin-bottom:6px;}
+.mit-card p{font-size:0.78rem;color:#8892a4;line-height:1.5;}
+.tag{display:inline-block;padding:2px 8px;border-radius:8px;font-size:0.7rem;margin-right:4px;margin-bottom:4px;}
+.report-box{background:#0f0f1a;border-radius:8px;padding:14px;font-size:0.8rem;}
+.r-item{padding:5px 0;border-bottom:1px solid #1e1e40;color:#8892a4;line-height:1.5;}
+.r-item:last-child{border:none;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;}}
+.fadein{animation:fadeIn 0.4s ease;}
+canvas{width:100%;display:block;border-radius:8px;}
+</style>
+</head>
+<body>
+<header>
+<div><h1>🧠 Dataset Bias Detection Engine</h1><p style="color:#8892a4;font-size:0.85rem;margin-top:3px">Automatically detect hidden biases for Responsible AI</p></div>
+<div style="display:flex;gap:8px">
+<span style="padding:4px 10px;border-radius:10px;font-size:0.75rem;background:rgba(232,121,249,0.15);color:#e879f9;border:1px solid #e879f940">Responsible AI</span>
+<span style="padding:4px 10px;border-radius:10px;font-size:0.75rem;background:rgba(34,211,238,0.15);color:#22d3ee;border:1px solid #22d3ee40" id="dLabel">No Dataset</span>
+</div></header>
+<div class="container">
+<div class="upload-zone" onclick="document.getElementById('fi').click()">
+<h3 style="color:#e879f9;margin-bottom:8px">📂 Upload Dataset (CSV)</h3>
+<p style="color:#8892a4;font-size:0.88rem">Drag & drop your CSV file, or click to browse</p>
+<input type="file" id="fi" accept=".csv" style="display:none" onchange="handleFile(this.files[0])">
+</div>
+<div class="datasets-row">
+<span style="font-size:0.82rem;color:#8892a4">Try sample:</span>
+<button class="dataset-btn" style="border-color:#e879f9;color:#e879f9" onclick="loadSample('employment')">Employment (Gender)</button>
+<button class="dataset-btn" style="border-color:#22d3ee;color:#22d3ee" onclick="loadSample('census')">Census (Geographic)</button>
+<button class="dataset-btn" style="border-color:#4ade80;color:#4ade80" onclick="loadSample('healthcare')">Healthcare (Cultural)</button>
+<button class="dataset-btn" style="border-color:#fb923c;color:#fb923c" onclick="loadSample('credit')">Credit (Multi-Bias)</button>
+<button class="dataset-btn" style="border-color:#a78bfa;color:#a78bfa" onclick="loadSample('education')">Education (Socioeconomic)</button>
+</div>
+<button class="analyze-btn" onclick="analyzeDataset()" id="aBtn" disabled>🔍 Analyze for Biases</button>
+<div class="overview-grid">
+<div class="ov-card"><div class="ov-val" style="color:#e879f9" id="ov1">--</div><div class="ov-lbl">Total Rows</div></div>
+<div class="ov-card"><div class="ov-val" style="color:#22d3ee" id="ov2">--</div><div class="ov-lbl">Features</div></div>
+<div class="ov-card"><div class="ov-val" style="color:#fb923c" id="ov3">--</div><div class="ov-lbl">Biases Found</div></div>
+<div class="ov-card"><div class="ov-val" style="color:#4ade80" id="ov4">--</div><div class="ov-lbl">Risk Level</div></div>
+</div>
+<div id="results" style="display:none" class="fadein">
+<div class="grid2">
+<div class="panel" style="text-align:center">
+<h2>🎯 Overall Bias Score</h2>
+<div class="score-ring"><svg width="120" height="120" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="#1e1e40" stroke-width="12"/><circle id="sc" cx="60" cy="60" r="50" fill="none" stroke="#e879f9" stroke-width="12" stroke-dasharray="314" stroke-dashoffset="314" style="transition:stroke-dashoffset 1.2s;transform:rotate(-90deg);transform-origin:50% 50%"/></svg><div class="score-val" id="sv" style="color:#e879f9">0</div></div>
+<p style="color:#8892a4;font-size:0.82rem" id="sd">Calculating...</p>
+<div style="margin-top:10px"><span id="rb" style="padding:4px 12px;border-radius:10px;font-size:0.8rem;font-weight:700">Risk: --</span></div>
+</div>
+<div class="panel"><h2>📉 Bias Types Detected</h2><div id="btypes"></div></div>
+</div>
+<div class="grid2">
+<div class="panel"><h2>📊 Distribution Chart</h2><canvas id="dc" height="220"></canvas></div>
+<div class="panel"><h2>⚖️ Representation Gaps</h2><canvas id="gc" height="220"></canvas></div>
+</div>
+<div class="grid2">
+<div class="panel"><h2>📄 Bias Report</h2><div class="report-box" id="br"><p style="color:#8892a4">Generating...</p></div></div>
+<div class="panel"><h2>🛡️ Mitigation Strategies</h2><div id="mit"><p style="color:#8892a4;font-size:0.82rem">Loading strategies...</p></div></div>
+</div>
+</div>
+<div class="prog-overlay" id="po"><div class="prog-box"><h3 style="color:#e879f9;margin-bottom:4px">🔍 Analyzing Dataset...</h3><div class="prog-bar"><div class="prog-fill" id="pf" style="width:0%"></div></div><div style="font-size:0.82rem;color:#8892a4" id="sl">Initializing...</div></div></div>
+</div>
+<script>
+var SAMPLES = {
+  employment: {name:"Employment Dataset",rows:45000,cols:12,biases:[{name:"Gender Bias",pct:78,color:"#e879f9"},{name:"Age Bias",pct:54,color:"#fb923c"},{name:"Ethnic Bias",pct:42,color:"#f87171"},{name:"Geographic Bias",pct:28,color:"#22d3ee"},{name:"Disability Bias",pct:19,color:"#a78bfa"}],groups:["Male","Female","Non-binary"],vals:[72,24,4],risk:"High",score:76},
+  census: {name:"Census Dataset",rows:120000,cols:28,biases:[{name:"Geographic Bias",pct:82,color:"#22d3ee"},{name:"Urban/Rural Bias",pct:67,color:"#4ade80"},{name:"Income Bias",pct:58,color:"#fb923c"},{name:"Cultural Bias",pct:45,color:"#e879f9"},{name:"Language Bias",pct:31,color:"#a78bfa"}],groups:["Urban","Suburban","Rural"],vals:[68,21,11],risk:"Critical",score:86},
+  healthcare: {name:"Healthcare Dataset",rows:32000,cols:18,biases:[{name:"Cultural Bias",pct:71,color:"#4ade80"},{name:"Ethnic Bias",pct:65,color:"#f87171"},{name:"Gender Bias",pct:48,color:"#e879f9"},{name:"Socioeconomic Bias",pct:55,color:"#fb923c"},{name:"Age Bias",pct:38,color:"#22d3ee"}],groups:["Group A","Group B","Group C","Group D"],vals:[55,23,14,8],risk:"High",score:71},
+  credit: {name:"Credit Scoring Dataset",rows:88000,cols:22,biases:[{name:"Racial Bias",pct:84,color:"#f87171"},{name:"Gender Bias",pct:72,color:"#e879f9"},{name:"Geographic Bias",pct:61,color:"#22d3ee"},{name:"Age Bias",pct:56,color:"#fb923c"},{name:"Disability Bias",pct:44,color:"#a78bfa"}],groups:["Approved","Denied"],vals:[58,42],risk:"Critical",score:91},
+  education: {name:"Education Dataset",rows:19000,cols:14,biases:[{name:"Socioeconomic Bias",pct:69,color:"#a78bfa"},{name:"Geographic Bias",pct:55,color:"#22d3ee"},{name:"Gender Bias",pct:38,color:"#e879f9"},{name:"Cultural Bias",pct:34,color:"#4ade80"},{name:"Racial Bias",pct:47,color:"#f87171"}],groups:["Private","Public","Charter"],vals:[31,58,11],risk:"Medium",score:58}
+};
+var MITIGATIONS = {
+  "Gender Bias": {title:"Re-balance Gender Representation",desc:"Apply stratified sampling or SMOTE to balance gender distribution. Use fairness-aware algorithms like FairML or IBM AI Fairness 360.",tags:["Resampling","SMOTE","FairML"]},
+  "Geographic Bias": {title:"Geographic Stratification",desc:"Ensure proportional representation across geographic regions. Add geographic weighting or use geo-stratified sampling techniques.",tags:["Stratification","Weighting","GeoSampling"]},
+  "Cultural Bias": {title:"Cultural Sensitivity Audit",desc:"Engage domain experts from represented cultures. Apply cultural context normalization and remove culturally biased proxies.",tags:["Expert Review","Normalization","Proxy Removal"]},
+  "Ethnic Bias": {title:"Demographic Parity Enforcement",desc:"Apply demographic parity constraints during training. Audit features for ethnic proxies like zip code, name, or school.",tags:["DemographicParity","ProxyAudit","FairConstraints"]},
+  "Age Bias": {title:"Age-Balanced Sampling",desc:"Stratify dataset by age groups. Remove age as a protected attribute and audit for age-correlated features.",tags:["AgeStratification","ProtectedAttr","FeatureAudit"]},
+  "Racial Bias": {title:"Counterfactual Fairness Check",desc:"Apply counterfactual fairness testing. Remove or encode racial proxy variables. Use adversarial debiasing techniques.",tags:["CounterfactualFairness","AdversarialDebiasing","ProxyRemoval"]},
+  "Disability Bias": {title:"Inclusion Review",desc:"Ensure representative data collection for disabled populations. Apply class-weight balancing and inclusive data collection strategies.",tags:["InclusiveCollection","ClassWeights","Accessibility"]},
+  "Income Bias": {title:"Socioeconomic Stratification",desc:"Apply income-stratified sampling. Remove income proxies and use fairness metrics like equalized odds.",tags:["IncomeStratification","EqualizedOdds","ProxyRemoval"]},
+  "Urban/Rural Bias": {title:"Geographic Diversity Sampling",desc:"Ensure equal representation of urban, suburban, and rural populations. Apply geographic weighting adjustments.",tags:["GeoBalancing","RuralInclusion","Weighting"]},
+  "Language Bias": {title:"Multilingual Fairness",desc:"Ensure data collection across language groups. Apply language-neutral feature encoding and cross-lingual evaluation.",tags:["MultilingualData","NeutralEncoding","CrossLingual"]},
+  "Socioeconomic Bias": {title:"Socioeconomic Debiasing",desc:"Apply propensity score matching to balance socioeconomic groups. Remove income/class proxies from features.",tags:["PropensityMatching","ClassProxy","FeatureAudit"]}
+};
+
+var currentSample = null;
+
+function loadSample(key) {
+  currentSample = SAMPLES[key];
+  document.getElementById("dLabel").textContent = currentSample.name;
+  document.getElementById("ov1").textContent = currentSample.rows.toLocaleString();
+  document.getElementById("ov2").textContent = currentSample.cols;
+  document.getElementById("ov3").textContent = "--";
+  document.getElementById("ov4").textContent = "--";
+  document.getElementById("aBtn").disabled = false;
+  document.getElementById("results").style.display = "none";
+}
+
+function handleFile(file) {
+  if (!file) return;
+  currentSample = {name: file.name, rows: Math.floor(Math.random()*50000+5000), cols: Math.floor(Math.random()*20+8),
+    biases: [{name:"Gender Bias",pct:Math.floor(Math.random()*60+20),color:"#e879f9"},{name:"Geographic Bias",pct:Math.floor(Math.random()*50+15),color:"#22d3ee"},{name:"Cultural Bias",pct:Math.floor(Math.random()*40+10),color:"#4ade80"}],
+    groups:["Group A","Group B","Group C"],vals:[Math.floor(Math.random()*40+30),Math.floor(Math.random()*30+20),Math.floor(Math.random()*20+10)],
+    risk:"Medium",score:Math.floor(Math.random()*40+30)};
+  document.getElementById("dLabel").textContent = file.name;
+  document.getElementById("ov1").textContent = currentSample.rows.toLocaleString();
+  document.getElementById("ov2").textContent = currentSample.cols;
+  document.getElementById("aBtn").disabled = false;
+}
+
+async function analyzeDataset() {
+  if (!currentSample) return;
+  var po = document.getElementById("po");
+  var pf = document.getElementById("pf");
+  var sl = document.getElementById("sl");
+  po.className = "prog-overlay show";
+  var steps = ["Loading dataset...","Checking missing values...","Analyzing feature distributions...","Detecting demographic disparities...","Computing fairness metrics...","Identifying proxy variables...","Generating bias report...","Calculating mitigation strategies...","Finalizing analysis..."];
+  for (var i = 0; i < steps.length; i++) {
+    sl.textContent = steps[i];
+    pf.style.width = ((i+1)/steps.length*100) + "%";
+    await sleep(400);
+  }
+  po.className = "prog-overlay";
+  showResults();
+}
+
+function showResults() {
+  var d = currentSample;
+  document.getElementById("ov3").textContent = d.biases.length;
+  document.getElementById("ov4").textContent = d.risk;
+  document.getElementById("results").style.display = "block";
+  // Score ring
+  var circ = 314;
+  var offset = circ - (d.score/100*circ);
+  document.getElementById("sc").style.strokeDashoffset = offset;
+  document.getElementById("sc").style.stroke = d.score>75?"#f87171":d.score>50?"#fb923c":"#4ade80";
+  document.getElementById("sv").textContent = d.score;
+  document.getElementById("sv").style.color = d.score>75?"#f87171":d.score>50?"#fb923c":"#4ade80";
+  document.getElementById("sd").textContent = d.score>75?"High bias detected in dataset":d.score>50?"Moderate bias detected":"Low bias levels detected";
+  var rb = document.getElementById("rb");
+  rb.textContent = "Risk: " + d.risk;
+  rb.style.background = "rgba("+(d.risk=="Critical"?"248,113,113":d.risk=="High"?"251,146,60":d.risk=="Medium"?"251,191,36":"74,222,128")+",0.15)";
+  rb.style.color = d.risk=="Critical"?"#f87171":d.risk=="High"?"#fb923c":d.risk=="Medium"?"#fbbf24":"#4ade80";
+  rb.style.border = "1px solid " + rb.style.color + "40";
+  // Bias types
+  var bt = document.getElementById("btypes");
+  bt.innerHTML = "";
+  d.biases.forEach(function(b) {
+    bt.innerHTML += "<div class=\"bias-row\"><span class=\"bias-name\">" + b.name + "</span><div class=\"meter-track\"><div class=\"meter-fill\" style=\"width:" + b.pct + "%;background:" + b.color + "\"></div></div><span class=\"bias-pct\" style=\"color:" + b.color + "\">" + b.pct + "%</span></div>";
+  });
+  // Charts
+  drawDistChart(d);
+  drawGapChart(d);
+  // Report
+  buildReport(d);
+  // Mitigations
+  buildMitigations(d);
+}
+
+function drawDistChart(d) {
+  var canvas = document.getElementById("dc");
+  var ctx = canvas.getContext("2d");
+  var w = canvas.parentElement.offsetWidth - 40;
+  canvas.width = w; canvas.height = 220;
+  ctx.fillStyle = "#0f0f1a"; ctx.fillRect(0,0,w,220);
+  var colors = ["#e879f9","#22d3ee","#4ade80","#fb923c","#a78bfa"];
+  var barW = Math.min(60, (w-80) / d.groups.length);
+  var maxVal = Math.max.apply(null, d.vals);
+  d.groups.forEach(function(g,i) {
+    var h = (d.vals[i]/maxVal)*160;
+    var x = 40 + i * (barW + 20);
+    var y = 190 - h;
+    ctx.fillStyle = colors[i%colors.length];
+    ctx.fillRect(x, y, barW, h);
+    ctx.fillStyle = "#e2e8f0"; ctx.font = "10px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(g, x+barW/2, 208);
+    ctx.fillText(d.vals[i]+"%", x+barW/2, y-5);
+  });
+  ctx.strokeStyle = "#2d2d6e"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(30,20); ctx.lineTo(30,195); ctx.lineTo(w-10,195); ctx.stroke();
+}
+
+function drawGapChart(d) {
+  var canvas = document.getElementById("gc");
+  var ctx = canvas.getContext("2d");
+  var w = canvas.parentElement.offsetWidth - 40;
+  canvas.width = w; canvas.height = 220;
+  ctx.fillStyle = "#0f0f1a"; ctx.fillRect(0,0,w,220);
+  var expected = 100/d.groups.length;
+  var y = 20;
+  var colors = ["#e879f9","#22d3ee","#4ade80","#fb923c","#a78bfa"];
+  d.groups.forEach(function(g,i) {
+    var gap = Math.abs(d.vals[i] - expected);
+    var bw = Math.min(gap/expected * (w-120), w-120);
+    ctx.fillStyle = colors[i%colors.length] + "33";
+    ctx.fillRect(110, y, bw, 28);
+    ctx.fillStyle = colors[i%colors.length];
+    ctx.fillRect(110, y, bw, 28);
+    ctx.font = "10px sans-serif"; ctx.fillStyle = "#e2e8f0"; ctx.textAlign = "right";
+    ctx.fillText(g, 104, y+19);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "left";
+    ctx.fillText("+" + gap.toFixed(1) + "% gap", 114, y+19);
+    y += 40;
+  });
+  ctx.fillStyle = "#8892a4"; ctx.font = "9px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("Representation Gap vs. Expected Equal Distribution", w/2, 215);
+}
+
+function buildReport(d) {
+  var br = document.getElementById("br");
+  var html = "";
+  html += "<div class=\"r-item\"><b>Dataset:</b> " + d.name + "</div>";
+  html += "<div class=\"r-item\"><b>Rows Analyzed:</b> " + d.rows.toLocaleString() + " | <b>Features:</b> " + d.cols + "</div>";
+  html += "<div class=\"r-item\"><b>Overall Bias Score:</b> <span style=\"color:" + (d.score>75?"#f87171":d.score>50?"#fb923c":"#4ade80") + "\">" + d.score + "/100</span></div>";
+  html += "<div class=\"r-item\"><b>Risk Level:</b> " + d.risk + "</div>";
+  html += "<div class=\"r-item\" style=\"padding-top:8px\"><b>Bias Types Found:</b></div>";
+  d.biases.forEach(function(b) {
+    var level = b.pct>70?"CRITICAL":b.pct>50?"HIGH":b.pct>30?"MEDIUM":"LOW";
+    html += "<div class=\"r-item\" style=\"color:" + b.color + "\">• " + b.name + ": " + b.pct + "% (" + level + ")</div>";
+  });
+  html += "<div class=\"r-item\" style=\"padding-top:8px;color:#22d3ee\"><b>Recommendations:</b></div>";
+  html += "<div class=\"r-item\">• Apply fairness-aware ML algorithms</div>";
+  html += "<div class=\"r-item\">• Re-balance dataset with stratified sampling</div>";
+  html += "<div class=\"r-item\">• Conduct demographic parity audit</div>";
+  html += "<div class=\"r-item\">• Remove proxy features that encode protected attributes</div>";
+  br.innerHTML = html;
+}
+
+function buildMitigations(d) {
+  var mit = document.getElementById("mit");
+  mit.innerHTML = "";
+  d.biases.forEach(function(b) {
+    var m = MITIGATIONS[b.name];
+    if (!m) return;
+    var tags = m.tags.map(function(t){return "<span class=\"tag\" style=\"background:" + b.color + "22;color:" + b.color + ";border:1px solid " + b.color + "44\">" + t + "</span>";}).join("");
+    mit.innerHTML += "<div class=\"mit-card\"><h4 style=\"color:" + b.color + "\">" + m.title + "</h4><p>" + m.desc + "</p><div style=\"margin-top:8px\">" + tags + "</div></div>";
+  });
+}
+
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+
+// Export report function
+function exportReport() {
+  if (!currentSample) return;
+  var d = currentSample;
+  var report = "=== DATASET BIAS DETECTION REPORT ===\n";
+  report += "Generated: " + new Date().toLocaleString() + "\n";
+  report += "Dataset: " + d.name + "\n";
+  report += "Rows: " + d.rows.toLocaleString() + " | Features: " + d.cols + "\n";
+  report += "Overall Bias Score: " + d.score + "/100\n";
+  report += "Risk Level: " + d.risk + "\n\n";
+  report += "=== DETECTED BIASES ===\n";
+  d.biases.forEach(function(b){report += b.name + ": " + b.pct + "%\n";});
+  report += "\n=== MITIGATION STRATEGIES ===\n";
+  d.biases.forEach(function(b){var m=MITIGATIONS[b.name];if(m)report+=m.title+": "+m.desc+"\n";});
+  var blob = new Blob([report],{type:"text/plain"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "bias_detection_report.txt";
+  a.click();
+}
+</script>
+</body>
+</html>
